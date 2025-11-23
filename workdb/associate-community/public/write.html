@@ -8,7 +8,7 @@
 </head>
 <body>
     <div class="container mt-5">
-        <button class="btn btn-secondary mb-3" onclick="location.href='index.html'">← 목록으로</button>
+        <button class="btn btn-primary mb-3" onclick="location.href='index.html'">← 목록으로</button>
         <h1 class="mb-4">새 게시글 작성</h1>
         
         <form id="post-form">
@@ -30,11 +30,19 @@
                 <textarea class="form-control" id="content" rows="10" required></textarea>
             </div>
 
-            <button type="submit" class="btn btn-success">게시글 등록</button>
+            <button type="submit" class="btn btn-primary">게시글 등록</button>
         </form>
+         <!-- 메시지 표시 영역 추가 -->
+        <div id="message-container" class="mt-3"></div>
     </div>
 
     <script>
+        // 메시지 표시 함수
+        function displayMessage(text, isError = false) {
+            const container = document.getElementById('message-container');
+            container.innerHTML = `<div class="alert alert-${isError ? 'danger' : 'success'}" role="alert">${text}</div>`;
+        }
+
         document.getElementById('post-form').addEventListener('submit', async function(e) {
             e.preventDefault();
 
@@ -45,29 +53,28 @@
             const postData = { title, author, content };
 
             try {
-                // 클라이언트 -> 서버로 HTTP POST 요청 전송
+                // 클라이언트 > 서버로 HTTP POST 요청 전송
                 const response = await fetch('/api/posts', {
                     method: 'POST',
                     headers: {
-                        // 중요: 서버가 JSON 데이터를 예상하도록 Content-Type 지정
                         'Content-Type': 'application/json' 
                     },
-                    // 요청 본문(Body)에 데이터 포함
                     body: JSON.stringify(postData) 
                 }); 
 
-                // 서버 응답 파싱
                 const result = await response.json();
 
                 if (result.success) {
-                    alert('게시글이 성공적으로 등록되었습니다.'); 
-                    location.href = 'index.html'; // 목록 페이지로 이동
+                    displayMessage('게시글이 성공적으로 등록되었습니다.'); 
+                    setTimeout(() => {
+                        location.href = 'index.html'; 
+                    }, 1000);
                 } else {
-                    alert(`등록 실패: ${result.message}`);
+                    displayMessage(`등록 실패: ${result.message}`, true);
                 }
             } catch (error) {
                 console.error('글 작성 실패:', error);
-                alert('서버와의 통신 중 오류가 발생했습니다.');
+                displayMessage('서버와의 통신 중 오류가 발생했습니다. (콘솔 확인)', true);
             }
         });
     </script>

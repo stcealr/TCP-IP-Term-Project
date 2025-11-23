@@ -3,57 +3,187 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Associate 커뮤니티</title>
+    <title>Associate</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .table {
+            table-layout: fixed;
+        }
+        .table th:nth-child(1) { width: 8%; }
+        .table th:nth-child(2) { width: 50%; }
+        .table th:nth-child(3) { width: 15%; }
+        .table th:nth-child(4) { width: 27%; }
+        .error-message {
+            padding: 15px;
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+            border-radius: .25rem;
+            margin-top: 20px;
+        }
+    </style>
 </head>
 <body>
     <div class="container mt-5">
         <h1 class="mb-4">Associate</h1>
+
+        <div id="alert-container"></div>
+        
         <table class="table table-hover">
             <thead>
                 <tr>
-                    <th>ID</th>
-                    <th>제목</th>
-                    <th>작성자</th>
-                    <th>작성일</th>
+                    <th scope="col">ID</th>
+                    <th scope="col">제목</th>
+                    <th scope="col">작성자</th>
+                    <th scope="col">작성일</th>
                 </tr>
             </thead>
             <tbody id="posts-table-body">
-                </tbody>
+            </tbody>
         </table>
-        
-        <button class="btn btn-primary" onclick="location.href='write.html'">새 글 작성</button>
+
+        <nav aria-label="Page navigation">
+            <ul class="pagination justify-content-center" id="pagination-controls">
+            </ul>
+        </nav>
+
+        <div class="d-flex justify-content-end mb-5">
+            <button class="btn btn-primary" onclick="location.href='write.html'">글쓰기</button>
+        </div>
     </div>
 
     <script>
-        // 게시글 데이터를 서버에서 가져오는 함수
-        async function fetchPosts() {
+        const postsTableBody = document.getElementById('posts-table-body');
+        const paginationControls = document.getElementById('pagination-controls');
+        const alertContainer = document.getElementById('alert-container');
+        
+        // 페이지당 게시글 수
+        const POSTS_PER_PAGE = 10; 
+
+        // URL에서 현재 페이지 번호 가져오기
+        function getCurrentPage() {
+            const params = new URLSearchParams(window.location.search);
+            return parseInt(params.get('page')) || 1; 
+        }
+
+        // 날짜 포맷 함수
+        function formatDate(dateString) {
+            if (!dateString) return '알 수 없음';
+            const date = new Date(dateString);
+            return date.toLocaleDateString('ko-KR', {
+                year: 'numeric', month: '2-digit', day: '2-digit'
+            });
+        }
+        
+        // 오류 메시지 표시 함수
+        function displayError(message) {
+            alertContainer.innerHTML = `<div class="error-message"><strong>오류 발생:</strong> ${message}</div>`;
+        }
+
+        // 게시글 목록 로드 및 페이징 요청
+        async function loadPosts() {
+            const currentPage = getCurrentPage();
+            alertContainer.innerHTML = '';
+            postsTableBody.innerHTML = '<tr><td colspan="4" class="text-center">게시글을 로드 중입니다...</td></tr>';
+
             try {
-                //(HTTP GET)
-                const response = await fetch('/api/posts'); 
+                // 클라이언트 > 서버
+                const response = await fetch(`/api/posts?page=${currentPage}&limit=${POSTS_PER_PAGE}`);
+
+                if (!response.ok) {
+                    let errorDetails = `상태 코드: ${response.status}`;
+                    try {
+                        const errorJson = await response.json();
+                        errorDetails += `, 메시지: ${errorJson.message}`;
+                    } catch (e) {
+                        // JSON 파싱 실패 시 텍스트 응답을 시도
+                        const errorText = await response.text();
+                        errorDetails += `, 응답 내용: ${errorText.substring(0, 50)}...`;
+                    }
+                    displayError(`서버에서 오류를 반환했습니다. (${errorDetails})`);
+                    postsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">게시글 로드 실패</td></tr>`;
+                    return;
+                }
                 const data = await response.json();
 
-                if (data.success) {
-                    const tableBody = document.getElementById('posts-table-body');
-                    tableBody.innerHTML = '';
-
-                    data.data.forEach(post => {
-                        const row = tableBody.insertRow();
-                        row.innerHTML = `
-                            <td>${post.id}</td>
-                            <td><a href="detail.html?id=${post.id}">${post.title}</a></td>
-                            <td>${post.author}</td>
-                            <td>${new Date(post.created_at).toLocaleDateString()}</td>
-                        `;
-                    });
+                if (data.success && data.data) {
+                    renderPosts(data.data);
+                    renderPagination(data.pagination);
+                } else {
+                    displayError(`게시글 로드 실패: ${data.message || '알 수 없는 오류'}`);
+                    postsTableBody.innerHTML = `<tr><td colspan="4" class="text-center">게시글 로드 실패</td></tr>`;
+                    renderPagination({ totalPages: 1, currentPage: 1, limit: POSTS_PER_PAGE });
                 }
             } catch (error) {
-                console.error('게시글 로드 실패:', error);
-                alert('서버에서 데이터를 가져오는 데 실패했습니다.');
+                // 통신 자체에 실패한 경우
+                console.error('Error fetching posts:', error);
+                displayError('서버와의 통신에 완전히 실패했습니다. (Node.js 서버 실행 상태 및 MySQL 연결 확인 필요)');
+                postsTableBody.innerHTML = '<tr><td colspan="4" class="text-center">서버 통신에 실패했습니다. (콘솔 확인)</td></tr>';
+                renderPagination({ totalPages: 1, currentPage: 1, limit: POSTS_PER_PAGE });
             }
         }
 
-        fetchPosts();
+        // 테이블에 게시글 렌더링
+        function renderPosts(posts) {
+            postsTableBody.innerHTML = ''; 
+
+            if (posts.length === 0) {
+                postsTableBody.innerHTML = '<tr><td colspan="4" class="text-center">등록된 게시글이 없습니다.</td></tr>';
+                return;
+            }
+
+            posts.forEach(post => {
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>${post.id}</td>
+                    <td><a href="detail.html?id=${post.id}">${post.title}</a></td>
+                    <td>${post.author}</td>
+                    <td>${formatDate(post.created_at)}</td>
+                `;
+                postsTableBody.appendChild(row);
+            });
+        }
+
+        function renderPagination(pagination) {
+            paginationControls.innerHTML = '';
+            const { totalPages, currentPage } = pagination;
+
+            if (totalPages <= 1) return;
+
+            // 이전 페이지 버튼
+            const prevDisabled = currentPage === 1 ? 'disabled' : '';
+            const prevItem = document.createElement('li');
+            prevItem.className = `page-item ${prevDisabled}`;
+            prevItem.innerHTML = `<a class="page-link" href="?page=${currentPage - 1}">이전</a>`;
+            paginationControls.appendChild(prevItem);
+
+            // 페이지 번호 버튼
+            let startPage = Math.max(1, currentPage - 2);
+            let endPage = Math.min(totalPages, startPage + 4);
+            
+            if (endPage - startPage < 4) {
+                startPage = Math.max(1, endPage - 4);
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                const activeClass = i === currentPage ? 'active' : '';
+                const pageItem = document.createElement('li');
+                pageItem.className = `page-item ${activeClass}`;
+                pageItem.innerHTML = `<a class="page-link" href="?page=${i}">${i}</a>`;
+                paginationControls.appendChild(pageItem);
+            }
+
+            // 다음 페이지 버튼
+            const nextDisabled = currentPage === totalPages ? 'disabled' : '';
+            const nextItem = document.createElement('li');
+            nextItem.className = `page-item ${nextDisabled}`;
+            const nextPage = currentPage < totalPages ? currentPage + 1 : totalPages;
+            nextItem.innerHTML = `<a class="page-link" href="?page=${nextPage}">다음</a>`;
+            paginationControls.appendChild(nextItem);
+        }
+
+        document.addEventListener('DOMContentLoaded', loadPosts); 
+
     </script>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

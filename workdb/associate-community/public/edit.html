@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>게시글 수정</title>
+    <!-- Bootstrap CSS CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <button class="btn btn-primary mb-3" id="back-to-detail">← 상세 보기로</button>
+        <h1 class="mb-4">게시글 수정</h1>
+        
+        <form id="edit-form">
+            <!-- 제목 입력 -->
+            <div class="mb-3">
+                <label for="title" class="form-label">제목</label>
+                <input type="text" class="form-control" id="title" required>
+            </div>
+            
+            <!-- 작성자 입력 -->
+            <div class="mb-3">
+                <label for="author" class="form-label">작성자</label>
+                <input type="text" class="form-control" id="author" required>
+            </div>
+
+            <!-- 내용 입력 -->
+            <div class="mb-3">
+                <label for="content" class="form-label">내용</label>
+                <textarea class="form-control" id="content" rows="10" required></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary">수정 완료</button>
+        </form>
+        
+        <!-- 메시지 표시 영역 추가 -->
+        <div id="message-container" class="mt-3"></div>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const postId = urlParams.get('id');
+
+        // 메시지 표시 함수
+        function displayMessage(text, isError = false) {
+            const container = document.getElementById('message-container');
+            container.innerHTML = `<div class="alert alert-${isError ? 'danger' : 'success'}" role="alert">${text}</div>`;
+        }
+
+        if (!postId) {
+            displayMessage('게시글 ID가 없습니다.', true);
+            setTimeout(() => {
+                location.href = 'index.html';
+            }, 1000);
+            throw new Error('Post ID is missing. Redirecting to index.');
+        }
+
+        const titleInput = document.getElementById('title');
+        const authorInput = document.getElementById('author');
+        const contentInput = document.getElementById('content');
+        const backButton = document.getElementById('back-to-detail');
+
+        backButton.onclick = () => {
+            location.href = `detail.html?id=${postId}`;
+        };
+
+        // 기존 데이터 로드
+        async function loadPostData() {
+            try {
+                const response = await fetch(`/api/posts/${postId}`);
+                if (response.status === 404) {
+                    displayMessage('게시글을 찾을 수 없습니다.', true);
+                    setTimeout(() => {
+                        location.href = 'index.html';
+                    }, 1000);
+                    return;
+                }
+                const result = await response.json();
+                
+                if (result.success) {
+                    const post = result.data;
+                    titleInput.value = post.title;
+                    authorInput.value = post.author;
+                    contentInput.value = post.content;
+                } else {
+                    displayMessage('데이터 로드 실패: ' + result.message, true);
+                }
+            } catch (error) {
+                console.error('로딩 오류:', error);
+                displayMessage('서버 통신 중 오류가 발생했습니다.', true);
+            }
+        }
+
+        // 폼 제출 핸들러
+        document.getElementById('edit-form').addEventListener('submit', async function(e) {
+            e.preventDefault(); 
+
+            const updatedData = { 
+                title: titleInput.value, 
+                author: authorInput.value, 
+                content: contentInput.value 
+            };
+
+            try {
+                // 클라이언트 > 서버로 HTTP PUT 요청 전송
+                const response = await fetch(`/api/posts/${postId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(updatedData) 
+                }); 
+
+                if (response.ok) {
+                    displayMessage('게시글이 성공적으로 수정되었습니다.'); 
+                    setTimeout(() => {
+                        location.href = `detail.html?id=${postId}`;
+                    }, 1000);
+                } else if (response.status === 404) {
+                     displayMessage('수정할 게시글을 찾을 수 없습니다.', true);
+                } else {
+                    const result = await response.json();
+                    displayMessage(`수정 실패: ${result.message}`, true);
+                }
+            } catch (error) {
+                console.error('수정 실패:', error);
+                displayMessage('서버와의 통신 중 오류가 발생했습니다. (콘솔 확인)', true);
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', loadPostData);
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
